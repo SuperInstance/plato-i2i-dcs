@@ -18,15 +18,21 @@ pub struct BeliefScore {
 }
 
 impl Default for BeliefScore {
-    fn default() -> Self { Self { confidence: 0.5, trust: 0.5, relevance: 0.5 } }
+    fn default() -> Self {
+        Self {
+            confidence: 0.5,
+            trust: 0.5,
+            relevance: 0.5,
+        }
+    }
 }
 
 impl BeliefScore {
     pub fn new(confidence: f32, trust: f32, relevance: f32) -> Self {
         Self {
-            confidence: confidence.max(0.0).min(1.0),
-            trust: trust.max(0.0).min(1.0),
-            relevance: relevance.max(0.0).min(1.0),
+            confidence: confidence.clamp(0.0, 1.0),
+            trust: trust.clamp(0.0, 1.0),
+            relevance: relevance.clamp(0.0, 1.0),
         }
     }
 
@@ -43,7 +49,7 @@ impl BeliefScore {
     }
 
     pub fn set(&mut self, dim: BeliefDimension, value: f32) {
-        let v = value.max(0.0).min(1.0);
+        let v = value.clamp(0.0, 1.0);
         match dim {
             BeliefDimension::Confidence => self.confidence = v,
             BeliefDimension::Trust => self.trust = v,
@@ -62,7 +68,7 @@ impl BeliefScore {
     }
 
     pub fn decay(&mut self, rate: f32) {
-        let pull = |v: f32| (v + (0.5 - v) * rate).max(0.0).min(1.0);
+        let pull = |v: f32| (v + (0.5 - v) * rate).clamp(0.0, 1.0);
         self.confidence = pull(self.confidence);
         self.trust = pull(self.trust);
         self.relevance = pull(self.relevance);
@@ -88,12 +94,17 @@ pub struct BeliefStore {
 }
 
 impl Default for BeliefStore {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl BeliefStore {
     pub fn new() -> Self {
-        Self { beliefs: HashMap::new(), decay_per_tick: 0.02 }
+        Self {
+            beliefs: HashMap::new(),
+            decay_per_tick: 0.02,
+        }
     }
 
     pub fn set(&mut self, key: &str, score: BeliefScore) {
@@ -120,26 +131,37 @@ impl BeliefStore {
         }
     }
 
-    pub fn len(&self) -> usize { self.beliefs.len() }
-    pub fn is_empty(&self) -> bool { self.beliefs.is_empty() }
+    pub fn len(&self) -> usize {
+        self.beliefs.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.beliefs.is_empty()
+    }
 }
 
 // ── Constraint Engine ─────────────────────────────────────────────────
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AuditOutcome { Pass, Fail(String) }
+pub enum AuditOutcome {
+    Pass,
+    Fail(String),
+}
 
 pub struct ConstraintEngine {
     forbidden: Vec<String>,
 }
 
 impl Default for ConstraintEngine {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl ConstraintEngine {
     pub fn new() -> Self {
-        Self { forbidden: vec!["RM -RF /".to_string(), "DELETE FROM USERS".to_string()] }
+        Self {
+            forbidden: vec!["RM -RF /".to_string(), "DELETE FROM USERS".to_string()],
+        }
     }
 
     pub fn audit(&self, command: &str) -> AuditOutcome {
@@ -155,7 +177,12 @@ impl ConstraintEngine {
 // ── Locks ─────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LockSource { Inconsistency, Expert, Inferred, Observation }
+pub enum LockSource {
+    Inconsistency,
+    Expert,
+    Inferred,
+    Observation,
+}
 
 impl LockSource {
     pub fn base_trust(&self) -> f32 {
@@ -184,8 +211,10 @@ impl Lock {
     pub fn new(description: &str, trigger: &str, enforcement: &str, source: LockSource) -> Self {
         use std::time::{SystemTime, UNIX_EPOCH};
         Self {
-            id: SystemTime::now().duration_since(UNIX_EPOCH)
-                .map(|d| d.as_nanos() as u64).unwrap_or(0),
+            id: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_nanos() as u64)
+                .unwrap_or(0),
             description: description.to_string(),
             trigger_pattern: trigger.to_string(),
             enforcement: enforcement.to_string(),
@@ -196,17 +225,30 @@ impl Lock {
         }
     }
 
-    pub fn verify(&mut self) -> f32 { self.verifications += 1; self.strength = (self.strength + 0.05).min(1.0); self.strength }
-    pub fn violate(&mut self) { self.violations += 1; self.strength = (self.strength - 0.15).max(0.0); }
-    pub fn is_active(&self, min: f32) -> bool { self.strength >= min }
+    pub fn verify(&mut self) -> f32 {
+        self.verifications += 1;
+        self.strength = (self.strength + 0.05).min(1.0);
+        self.strength
+    }
+    pub fn violate(&mut self) {
+        self.violations += 1;
+        self.strength = (self.strength - 0.15).max(0.0);
+    }
+    pub fn is_active(&self, min: f32) -> bool {
+        self.strength >= min
+    }
 
     pub fn confidence(&self) -> f32 {
-        if self.verifications == 0 && self.violations == 0 { return self.source.base_trust(); }
+        if self.verifications == 0 && self.violations == 0 {
+            return self.source.base_trust();
+        }
         let total = (self.verifications + self.violations) as f32;
         self.source.base_trust() * (self.verifications as f32 / total)
     }
 
-    pub fn effective_strength(&self) -> f32 { self.strength * self.confidence() }
+    pub fn effective_strength(&self) -> f32 {
+        self.strength * self.confidence()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -224,11 +266,18 @@ pub struct LockAccumulator {
 }
 
 impl Default for LockAccumulator {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl LockAccumulator {
-    pub fn new() -> Self { Self { locks: HashMap::new(), min_strength: 0.1 } }
+    pub fn new() -> Self {
+        Self {
+            locks: HashMap::new(),
+            min_strength: 0.1,
+        }
+    }
 
     pub fn add(&mut self, lock: Lock) -> u64 {
         let id = lock.id;
@@ -239,7 +288,9 @@ impl LockAccumulator {
     pub fn check(&self, input: &str) -> Vec<LockCheck> {
         let mut checks = Vec::new();
         for lock in self.locks.values() {
-            if !lock.is_active(self.min_strength) { continue; }
+            if !lock.is_active(self.min_strength) {
+                continue;
+            }
             if input.contains(&lock.trigger_pattern) {
                 checks.push(LockCheck {
                     lock_id: lock.id,
@@ -250,12 +301,20 @@ impl LockAccumulator {
                 });
             }
         }
-        checks.sort_by(|a, b| b.effective_strength.partial_cmp(&a.effective_strength).unwrap());
+        checks.sort_by(|a, b| {
+            b.effective_strength
+                .partial_cmp(&a.effective_strength)
+                .unwrap()
+        });
         checks
     }
 
-    pub fn len(&self) -> usize { self.locks.len() }
-    pub fn is_empty(&self) -> bool { self.locks.is_empty() }
+    pub fn len(&self) -> usize {
+        self.locks.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.locks.is_empty()
+    }
 }
 
 // ── Agent State ───────────────────────────────────────────────────────
@@ -282,7 +341,9 @@ pub struct MultiAgentDCS {
 }
 
 impl Default for MultiAgentDCS {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl MultiAgentDCS {
@@ -297,26 +358,34 @@ impl MultiAgentDCS {
     }
 
     pub fn agent_join(&mut self, agent_id: AgentId, expertise: Expertise) {
-        self.agents.insert(agent_id, AgentState {
+        self.agents.insert(
             agent_id,
-            beliefs: BeliefStore::new(),
-            constraints: ConstraintEngine::new(),
-            expertise,
-        });
+            AgentState {
+                agent_id,
+                beliefs: BeliefStore::new(),
+                constraints: ConstraintEngine::new(),
+                expertise,
+            },
+        );
     }
 
     pub fn agent_leave(&mut self, agent_id: AgentId) -> bool {
         self.agents.remove(&agent_id).is_some()
     }
 
-    pub fn agent_count(&self) -> usize { self.agents.len() }
+    pub fn agent_count(&self) -> usize {
+        self.agents.len()
+    }
 
     /// Each agent proposes best tiles from local beliefs, fused by trust weight.
     pub fn dcs_query(&self, query: &str) -> Vec<(AgentId, BeliefScore)> {
         let mut scored = Vec::new();
         for (&aid, state) in &self.agents {
             if let Some(belief) = state.beliefs.get(query) {
-                let fused = self.shared.fused_beliefs.get(&aid)
+                let fused = self
+                    .shared
+                    .fused_beliefs
+                    .get(&aid)
                     .copied()
                     .unwrap_or_default();
                 let weight = belief.composite() * fused.composite();
@@ -332,7 +401,13 @@ impl MultiAgentDCS {
         self.shared.locks.check(command)
     }
 
-    pub fn update_belief(&mut self, agent_id: AgentId, key: &str, dim: BeliefDimension, strength: f32) {
+    pub fn update_belief(
+        &mut self,
+        agent_id: AgentId,
+        key: &str,
+        dim: BeliefDimension,
+        strength: f32,
+    ) {
         if let Some(state) = self.agents.get_mut(&agent_id) {
             if strength >= 0.0 {
                 state.beliefs.reinforce(key, dim, strength);
@@ -346,13 +421,21 @@ impl MultiAgentDCS {
     }
 
     pub fn consensus_round(&mut self, agent_ids: &[AgentId]) -> ConsensusResult {
-        let active: Vec<_> = agent_ids.iter().filter(|id| self.agents.contains_key(id)).copied().collect();
+        let active: Vec<_> = agent_ids
+            .iter()
+            .filter(|id| self.agents.contains_key(id))
+            .copied()
+            .collect();
         let disagreement = agent_ids.len().saturating_sub(active.len());
 
         ConsensusResult {
             active_agents: active.len(),
             disagreement_count: disagreement,
-            disagreement_rate: if agent_ids.is_empty() { 0.0 } else { disagreement as f64 / agent_ids.len() as f64 },
+            disagreement_rate: if agent_ids.is_empty() {
+                0.0
+            } else {
+                disagreement as f64 / agent_ids.len() as f64
+            },
         }
     }
 
@@ -480,7 +563,9 @@ mod tests {
     #[test]
     fn test_lock_confidence() {
         let mut lock = Lock::new("test", "x", "BLOCK", LockSource::Observation);
-        for _ in 0..10 { lock.verify(); }
+        for _ in 0..10 {
+            lock.verify();
+        }
         assert!((lock.confidence() - 0.7).abs() < 0.001); // 10/10 * 0.7
     }
 
